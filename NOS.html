@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>星界紀元：高難度門檻版 (滑鼠落點×職業數值表×HUD數字)</title>
+  <meta property="og:title" content="星界紀元：2D 俯瞰動作 RPG 高難度門檻版" />
+  <meta property="og:description" content="米蘭諾練等區衝等，依序挑戰西部礦山(Lv.15)＞晨曦平原(Lv.30)＞比斯特神殿(Lv.45)。" />
+  <meta property="og:type" content="website" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #090d14; color: #f8fafc;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      touch-action: none;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    #boss-hud {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      width: min(520px, 64vw); pointer-events: none; z-index: 10; display: none;
+      background: linear-gradient(180deg, rgba(15,23,42,0.78), rgba(9,13,20,0.65));
+      border: 1px solid rgba(251,113,133,0.35); border-radius: 12px; padding: 8px 12px 10px;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.45);
+    }
+    #boss-name { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,.9); margin-bottom: 5px; color: #fecdd3; }
+    .bar-bg { position: relative; width: 100%; height: 14px; background: rgba(2,6,23,0.78); border: 1px solid rgba(255,255,255,0.22); border-radius: 999px; overflow: hidden; box-shadow: inset 0 2px 4px rgba(0,0,0,0.6); }
+    .bar-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.95); pointer-events: none; }
+    #boss-hp-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #991b1b, #ef4444, #fb923c); transition: width 0.08s linear; }
+
+    #respawn-banner {
+      position: fixed; top: 88px; left: 50%; transform: translateX(-50%);
+      background: linear-gradient(135deg, rgba(153,27,27,0.95), rgba(127,29,29,0.95));
+      border: 1px solid rgba(254,202,202,0.65); color: #fef2f2;
+      padding: 10px 24px; border-radius: 12px; font-size: 14px; font-weight: 700;
+      z-index: 15; display: none; box-shadow: 0 12px 30px rgba(0,0,0,0.55);
+    }
+
+    #gate-banner {
+      position: fixed; top: 88px; left: 50%; transform: translateX(-50%);
+      background: linear-gradient(135deg, rgba(120,53,15,0.96), rgba(69,26,3,0.96));
+      border: 1px solid rgba(253,224,71,0.7); color: #fef9c3;
+      padding: 10px 22px; border-radius: 12px; font-size: 14px; font-weight: 700;
+      z-index: 16; display: none; box-shadow: 0 12px 30px rgba(0,0,0,0.55);
+    }
+
+    #player-hud {
+      position: fixed; top: 14px; left: 14px; z-index: 10;
+      background: linear-gradient(160deg, rgba(30,41,59,0.88), rgba(15,23,42,0.9));
+      border: 1px solid rgba(148,163,184,0.28); border-radius: 14px;
+      padding: 10px 14px; min-width: 256px; backdrop-filter: blur(8px);
+      box-shadow: 0 10px 24px rgba(0,0,0,0.4);
+    }
+    #player-hud .row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 6px; }
+    #hp-fill { height: 100%; background: linear-gradient(90deg, #15803d, #4ade80); width: 100%; }
+    #mp-fill { height: 100%; background: linear-gradient(90deg, #1d4ed8, #38bdf8); width: 100%; }
+    #xp-fill { height: 100%; background: linear-gradient(90deg, #ca8a04, #fde047); width: 0%; }
+    #wave-badge { font-size: 11px; color: #f8fafc; margin-top: 6px; font-weight: 600; }
+    #zone-badge { font-size: 11px; color: #fde047; margin-top: 2px; }
+    #buff-badge { font-size: 11px; color: #93c5fd; margin-top: 3px; min-height: 14px; }
+
+    #top-right { position: fixed; top: 14px; right: 14px; z-index: 12; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 440px; }
+    #top-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .mini-btn {
+      background: linear-gradient(180deg, rgba(30,41,59,0.92), rgba(15,23,42,0.92));
+      color: #f1f5f9; border: 1px solid rgba(148,163,184,0.32);
+      border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .mini-btn:hover { border-color: #93c5fd; }
+    .mini-btn.danger:hover { border-color: #f87171; color: #fecaca; }
+    #minimap {
+      width: 126px; height: 126px; border-radius: 50%;
+      background: rgba(9, 13, 20, 0.86); border: 2px solid rgba(148,163,184,0.45);
+      box-shadow: 0 10px 24px rgba(0,0,0,0.5);
+    }
+
+    #chat-box {
+      position: fixed; bottom: 18px; left: 14px; width: min(304px, 46vw);
+      background: rgba(15, 23, 42, 0.84); border: 1px solid rgba(148,163,184,0.28);
+      border-radius: 14px; z-index: 14; display: none; flex-direction: column; overflow: hidden;
+    }
+    #chat-header { display: flex; justify-content: space-between; padding: 7px 11px; font-size: 12px; font-weight: 700; background: rgba(30,41,59,0.92); cursor: pointer; }
+    #chat-messages { height: 104px; overflow-y: auto; padding: 8px 10px; font-size: 12px; line-height: 1.45; user-select: text; }
+    .chat-msg { margin-bottom: 4px; word-break: break-word; }
+    .chat-sys { color: #fde047; font-style: italic; }
+    #chat-form { display: flex; border-top: 1px solid rgba(255,255,255,0.12); }
+    #chat-input { flex: 1; background: rgba(2,6,23,0.78); border: none; color: #f8fafc; padding: 8px 10px; font-size: 12px; outline: none; user-select: text; }
+    #chat-send { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; border: none; padding: 0 13px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    #chat-box.collapsed #chat-messages, #chat-box.collapsed #chat-form { display: none; }
+
+    #skill-bar { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 10; }
+    .skill-slot {
+      position: relative; width: 72px; height: 72px; border-radius: 14px;
+      background: linear-gradient(180deg, rgba(30,41,59,0.92), rgba(15,23,42,0.94));
+      border: 2px solid rgba(148,163,184,0.35); display: flex; flex-direction: column;
+      align-items: center; justify-content: center; color: #fff; cursor: pointer; overflow: hidden;
+    }
+    .skill-slot.ready { border-color: rgba(125,211,252,0.65); }
+    .skill-slot .key { position: absolute; top: 4px; left: 6px; font-size: 10px; color: #fde047; font-weight: 800; }
+    .skill-slot .icon { font-size: 21px; line-height: 1; }
+    .skill-slot .label { font-size: 10px; margin-top: 4px; color: #e2e8f0; font-weight: 600; }
+    .skill-slot .cd-mask { position: absolute; inset: 0; background: rgba(2,6,23,0.76); display: none; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; color: #fde047; }
+
+    #joystick-zone { position: fixed; bottom: 20px; left: 20px; width: 110px; height: 110px; border-radius: 50%; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.18); z-index: 10; display: none; }
+    #joystick-knob { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(148,163,184,0.55); border: 1px solid rgba(255,255,255,0.4); }
+
+    .overlay { position: fixed; inset: 0; background: radial-gradient(circle at center, rgba(15,23,42,0.78), rgba(4,7,14,0.94)); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; backdrop-filter: blur(5px); }
+    .panel { background: linear-gradient(165deg, #172238, #0f172a); border: 1px solid rgba(148,163,184,0.32); border-radius: 20px; padding: 26px; max-width: 820px; width: 100%; box-shadow: 0 24px 60px rgba(0,0,0,0.68); text-align: center; }
+    h1 { margin: 0 0 8px; font-size: 25px; color: #f8fafc; }
+    .sub { font-size: 13px; color: #94a3b8; margin-bottom: 18px; }
+    .class-grid, .map-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .class-card, .map-card { background: linear-gradient(180deg, rgba(30,41,59,0.78), rgba(15,23,42,0.92)); border: 2px solid rgba(148,163,184,0.22); border-radius: 14px; padding: 14px; cursor: pointer; text-align: left; }
+    .class-card.active, .map-card.active { border-color: #facc15; }
+    .map-card.locked { opacity: 0.62; border-style: dashed; }
+    .class-card h3, .map-card h3 { margin: 0 0 6px; font-size: 15px; }
+    .class-card p, .map-card p { margin: 0; font-size: 12px; color: #cbd5e1; line-height: 1.48; }
+    .primary-btn { background: linear-gradient(135deg, #2563eb, #6366f1); color: #fff; border: none; border-radius: 12px; padding: 12px 30px; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .hint { font-size: 12px; color: #94a3b8; margin-top: 14px; }
+
+    .stats-table-wrap { overflow-x: auto; margin-bottom: 16px; border-radius: 12px; border: 1px solid rgba(148,163,184,0.25); }
+    table.stats-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: center; background: rgba(15,23,42,0.85); }
+    table.stats-table th, table.stats-table td { padding: 10px 12px; border-bottom: 1px solid rgba(148,163,184,0.16); }
+    table.stats-table th { background: rgba(30,41,59,0.95); color: #fde047; font-weight: 700; }
+    table.stats-table tr.current-class td { background: rgba(56,189,248,0.14); }
+    .stats-note { font-size: 12px; color: #94a3b8; text-align: left; line-height: 1.55; margin-bottom: 16px; }
+
+    @media (pointer: coarse) {
+      #joystick-zone { display: block; }
+      #chat-box { bottom: 142px; left: 12px; width: 220px; }
+      #minimap { width: 92px; height: 92px; }
+      #skill-bar { left: auto; right: 16px; transform: none; gap: 6px; }
+      .skill-slot { width: 58px; height: 58px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="player-hud" style="display:none;">
+    <div class="row"><strong id="hud-class">劍士 · Lv.1</strong><span id="hud-def">防禦 34</span></div>
+    <div class="bar-bg" style="height:14px;margin-bottom:5px;"><div id="hp-fill"></div><span class="bar-text" id="hp-text">620 / 620</span></div>
+    <div class="bar-bg" style="height:13px;margin-bottom:5px;"><div id="mp-fill"></div><span class="bar-text" id="mp-text">160 / 160</span></div>
+    <div class="bar-bg" style="height:6px;"><div id="xp-fill"></div></div>
+    <div id="wave-badge">村莊：先去米蘭諾練等區升等</div>
+    <div id="zone-badge">📍 冒險者村莊 (lobby-1)</div>
+    <div id="buff-badge"></div>
+  </div>
+
+  <div id="boss-hud">
+    <div id="boss-name"><span id="boss-title">比斯特神殿守護者</span><span id="boss-hp-text">26000 / 26000</span></div>
+    <div class="bar-bg"><div id="boss-hp-fill"></div></div>
+  </div>
+
+  <div id="respawn-banner">全隊陣亡！副本將於 5 秒後重置並復活全員…</div>
+  <div id="gate-banner">等級不足！</div>
+
+  <div id="top-right" style="display:none;">
+    <div id="top-actions">
+      <button class="mini-btn" id="btn-lobby">返回村莊</button>
+      <button class="mini-btn" id="btn-map">傳送區域</button>
+      <button class="mini-btn" id="btn-stats">數值表</button>
+      <button class="mini-btn" id="btn-switch-class">更換職業</button>
+      <button class="mini-btn" id="btn-save">手動存檔</button>
+      <button class="mini-btn danger" id="btn-clear-save">清除存檔</button>
+      <button class="mini-btn" id="btn-bot">模擬隊友: 關</button>
+      <button class="mini-btn" id="btn-pause">暫停 (P)</button>
+    </div>
+    <canvas id="minimap" width="126" height="126"></canvas>
+  </div>
+
+  <div id="chat-box">
+    <div id="chat-header"><span>💬 組隊頻道</span><span id="chat-toggle">收合</span></div>
+    <div id="chat-messages"></div>
+    <form id="chat-form">
+      <input id="chat-input" type="text" maxlength="80" placeholder="按 Enter 發言…" autocomplete="off" />
+      <button id="chat-send" type="submit">送出</button>
+    </form>
+  </div>
+
+  <div id="skill-bar" style="display:none;">
+    <div class="skill-slot ready" data-slot="0"><span class="key">左鍵/空白</span><span class="icon">⚔️</span><span class="label">普攻</span><div class="cd-mask"></div></div>
+    <div class="skill-slot ready" data-slot="1"><span class="key">1</span><span class="icon">🩸</span><span class="label">技能1</span><div class="cd-mask"></div></div>
+    <div class="skill-slot ready" data-slot="2"><span class="key">2</span><span class="icon">🎯</span><span class="label">技能2</span><div class="cd-mask"></div></div>
+    <div class="skill-slot ready" data-slot="3"><span class="key">3</span><span class="icon">🌋</span><span class="label">奧義</span><div class="cd-mask"></div></div>
+  </div>
+
+  <div id="joystick-zone"><div id="joystick-knob"></div></div>
+
+  <div class="overlay" id="start-overlay">
+    <div class="panel">
+      <h1>星界紀元：高難度門檻版</h1>
+      <div class="sub">自動儲存各職業等級｜先前往「米蘭諾練等區」升等，再挑戰 西部礦山 ＞ 晨曦平原 ＞ 比斯特神殿</div>
+      <div class="class-grid" id="class-grid">
+        <div class="class-card active" data-class="knight"><h3>🛡️ 劍士 (Knight)</h3><p>高防近戰・已存檔 <span id="save-lv-knight">Lv.1</span><br>• 1 血之誓約 • 2 弱點打擊 • 3 地震波</p></div>
+        <div class="class-card" data-class="mage"><h3>🔮 法師 (Mage)</h3><p>遠程控場・已存檔 <span id="save-lv-mage">Lv.1</span><br>• 1 恢復氣流 • 2 火焰球 • 3 水龍捲(滑鼠落點)</p></div>
+        <div class="class-card" data-class="ranger"><h3>🏹 弓箭手 (Ranger)</h3><p>高機爆擊・已存檔 <span id="save-lv-ranger">Lv.1</span><br>• 1 增速術 • 2 貫穿射擊 • 3 箭矢雨(滑鼠落點)</p></div>
+      </div>
+      <button class="primary-btn" id="btn-start">進入村莊</button>
+      <button class="mini-btn" id="btn-stats-start" style="padding:12px 20px;font-size:14px;margin-left:8px;">查看職業數值表</button>
+      <div class="hint">操作：WASD 移動、方向鍵 / 滑鼠瞄準、空白鍵 / 左鍵普攻、1 / 2 / 3 放技能、Enter 聊天、P 暫停</div>
+    </div>
+  </div>
+
+  <div class="overlay" id="stats-overlay" style="display:none;">
+    <div class="panel">
+      <h1>職業平衡數值表</h1>
+      <div class="sub" id="stats-subtitle">目前等級基準：Lv.1</div>
+      <div class="stats-table-wrap">
+        <table class="stats-table">
+          <thead>
+            <tr>
+              <th>職業</th>
+              <th>血量 (HP)</th>
+              <th>法力 (MP)</th>
+              <th>物攻</th>
+              <th>魔攻</th>
+              <th>防禦 (減傷)</th>
+              <th>跑速</th>
+              <th>暴擊率</th>
+            </tr>
+          </thead>
+          <tbody id="stats-tbody"></tbody>
+        </table>
+      </div>
+      <div class="stats-note">
+        • <strong>平衡設計</strong>：劍士以高血量與高防禦扛線（物攻偏重、魔攻較低）；法師擁有最高魔攻與法力池但防禦較脆；弓箭手具備最高暴擊率與跑速，物魔輸出均衡。<br>
+        • <strong>範圍落點</strong>：法師「水龍捲」與弓箭手「箭矢雨」皆以滑鼠游標所在的世界座標為中心施放。
+      </div>
+      <button class="primary-btn" id="btn-stats-close">關閉數值表</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="map-overlay" style="display:none;">
+    <div class="panel">
+      <h1>區域傳送陣</h1>
+      <div class="sub">首領關卡打怪不會增加經驗值，請先到「米蘭諾練等區」衝等</div>
+      <div class="map-grid" id="map-grid">
+        <div class="map-card active" data-map="lobby-1"><h3>🏡 冒險者村莊</h3><p>安全集結區・4 座傳送陣<br>門檻：無</p></div>
+        <div class="map-card" data-map="train-1"><h3>⚔️ 米蘭諾練等區</h3><p>無限刷怪・唯一經驗值來源<br>門檻：無（推薦起手）</p></div>
+        <div class="map-card" data-map="mine-1"><h3>⛏️ 西部礦山 (BOSS)</h3><p>2 波礦坑精銳 → 岩漿巨像<br>門檻：Lv.15（無經驗值）</p></div>
+        <div class="map-card" data-map="dawn-1"><h3>🌅 晨曦平原 (BOSS)</h3><p>2 波荒原獵手 → 晨曦獅鷲王<br>門檻：Lv.30（無經驗值）</p></div>
+        <div class="map-card" data-map="beast-1"><h3>🏛️ 比斯特神殿 (BOSS)</h3><p>直面首領 → 比斯特神殿守護者<br>門檻：Lv.45（無經驗值）</p></div>
+      </div>
+      <button class="mini-btn" id="btn-map-close" style="padding:10px 22px;font-size:13px;">取消返回</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="end-overlay" style="display:none;">
+    <div class="panel">
+      <h1 id="end-title">挑戰成功！</h1>
+      <div class="sub" id="end-desc">區域：比斯特神殿</div>
+      <button class="primary-btn" id="btn-retry">再次討伐 (1)</button>
+      <button class="mini-btn" id="btn-back-lobby" style="padding:12px 20px;font-size:14px;margin-left:8px;">返回村莊 (2)</button>
+    </div>
+  </div>
+
+  <script>
+    const SAVE_KEY = 'astral_era_rpg_save_v1';
+    const BASE_NEXT_XP = 180;
+    const XP_GROWTH = 1.28;
+
+    function loadSave() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return {};
+        return JSON.parse(raw) || {};
+      } catch { return {}; }
+    }
+    function persistPlayerSave(p) {
+      if (!p || !p.isLocal) return;
+      try {
+        const data = loadSave();
+        data[p.classKey] = { level: p.level, xp: p.xp, nextXp: p.nextXp };
+        localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      } catch {}
+    }
+    let saveTimer = null;
+    function scheduleSave(p) {
+      if (!p || !p.isLocal) return;
+      if (saveTimer) return;
+      saveTimer = setTimeout(() => {
+        saveTimer = null;
+        persistPlayerSave(p);
+      }, 400);
+    }
+    function refreshSavedLevelBadges() {
+      const data = loadSave();
+      ['knight', 'mage', 'ranger'].forEach(k => {
+        const el = document.getElementById(`save-lv-${k}`);
+        if (el) el.textContent = `Lv.${data[k]?.level || 1}`;
+      });
+    }
+    function clearAllSaves() {
+      if (!confirm('確定要清除所有職業的等級與經驗存檔嗎？')) return;
+      try { localStorage.removeItem(SAVE_KEY); } catch {}
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+      for (const p of Object.values(WorldState.players)) {
+        if (!p.isLocal) continue;
+        const def = CLASS_DEFS[p.classKey];
+        p.level = 1; p.xp = 0; p.nextXp = BASE_NEXT_XP;
+        p.maxHp = def.maxHp; p.hp = p.maxHp;
+        p.maxMp = def.maxMp; p.mp = p.maxMp;
+      }
+      refreshSavedLevelBadges();
+      syncHUD();
+      appendChat('', '', '已清除所有等級存檔，目前角色重置為 Lv.1。', true);
+    }
+
+    const MAP_DEFS = {
+      'lobby-1': {
+        name: '冒險者村莊', isLobby: true, reqLevel: 1, bg: '#0b1220', floor: '#1b2842', border: '#38bdf8', radius: 740, propColor: '#334155',
+        waves: [], bossName: '', bossHp: 0,
+        portals: [
+          { x: 0, y: 420, target: 'train-1', label: '米蘭諾練等區', color: '#fde047' },
+          { x: -340, y: -260, target: 'mine-1', label: '礦山 Lv.15', color: '#fb923c' },
+          { x: 0, y: -430, target: 'dawn-1', label: '平原 Lv.30', color: '#4ade80' },
+          { x: 340, y: -260, target: 'beast-1', label: '神殿 Lv.45', color: '#c084fc' }
+        ]
+      },
+      'train-1': {
+        name: '米蘭諾練等區', isTraining: true, reqLevel: 1, bg: '#14130b', floor: '#2b2614', border: '#facc15', radius: 1060, propColor: '#713f12',
+        waves: [{ count: 10, hp: 520, speed: 128, dmg: 32, color: '#fde047', label: '試煉魔像' }],
+        bossName: '', bossHp: 0,
+        portals: [{ x: 0, y: 860, target: 'lobby-1', label: '返回村莊', color: '#38bdf8' }]
+      },
+      'mine-1': {
+        name: '西部礦山', reqLevel: 15, bg: '#1b120c', floor: '#3b2518', border: '#fb923c', radius: 1080, propColor: '#9a3412',
+        waves: [
+          { count: 7, hp: 620, speed: 124, dmg: 38, color: '#fdba74', label: '礦坑狂戰士' },
+          { count: 9, hp: 820, speed: 140, dmg: 48, color: '#fb923c', label: '爆破工兵' }
+        ],
+        bossName: '岩漿巨像 · 鐵爐', bossHp: 11000, bossColor: '#9a3412', p2Color: '#f59e0b',
+        portals: [{ x: 0, y: 880, target: 'lobby-1', label: '返回村莊', color: '#38bdf8' }]
+      },
+      'dawn-1': {
+        name: '晨曦平原', reqLevel: 30, bg: '#0c1f17', floor: '#1b4332', border: '#4ade80', radius: 1140, propColor: '#40916c',
+        waves: [
+          { count: 8, hp: 900, speed: 132, dmg: 52, color: '#86efac', label: '晨曦哨兵' },
+          { count: 10, hp: 1150, speed: 148, dmg: 64, color: '#34d399', label: '疾風掠奪者' }
+        ],
+        bossName: '晨曦獅鷲王 · 耀羽', bossHp: 17500, bossColor: '#15803d', p2Color: '#eab308',
+        portals: [{ x: 0, y: 940, target: 'lobby-1', label: '返回村莊', color: '#38bdf8' }]
+      },
+      'beast-1': {
+        name: '比斯特神殿', reqLevel: 45, bg: '#130b20', floor: '#26183d', border: '#c084fc', radius: 1200, propColor: '#6b21a8',
+        waves: [],
+        bossName: '比斯特神殿守護者', bossHp: 26000, bossColor: '#581c87', p2Color: '#ec4899',
+        portals: [{ x: 0, y: 980, target: 'lobby-1', label: '返回村莊', color: '#38bdf8' }]
+      }
+    };
+const SPRITE_PATHS = {
+  knight: 'assets/sprites/knight.png',
+  mage: 'assets/sprites/mage.png',
+  ranger: 'assets/sprites/ranger.png',
+  mob_train: 'assets/sprites/mob_train.png',
+  mob_mine: 'assets/sprites/mob_mine.png',
+  mob_dawn: 'assets/sprites/mob_dawn.png',
+  boss_mine: 'assets/sprites/boss_mine.png',
+  boss_dawn: 'assets/sprites/boss_dawn.png',
+  boss_beast: 'assets/sprites/boss_beast.png'
+};
+
+const SpriteSys = {
+  images: {},
+  loaded: {},
+  init() {
+    for (const [key, src] of Object.entries(SPRITE_PATHS)) {
+      const img = new Image();
+      img.onload = () => { SpriteSys.loaded[key] = true; };
+      img.onerror = () => { SpriteSys.loaded[key] = false; };
+      img.src = src;
+      this.images[key] = img;
+    }
+  },
+  draw(key, x, y, size, angle = 0) {
+    const img = this.images[key];
+    if (!img || !this.loaded[key]) return false;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.drawImage(img, -size / 2, -size / 2, size, size);
+    ctx.restore();
+    return true;
+  }
+};
+SpriteSys.init();
+    const CLASS_DEFS = {
+      knight: {
+        name: '劍士', icon: '🛡️', color: '#38bdf8', trim: '#e2e8f0',
+        maxHp: 640, maxMp: 165, pAtk: 64, mAtk: 24, defense: 48, speed: 255, crit: 12,
+        skills: [
+          { id: 'basic', name: '重斬', icon: '⚔️', cd: 0.34, mp: 0 },
+          { id: 'blood_oath', name: '血之誓約', icon: '🩸', cd: 14.0, mp: 32 },
+          { id: 'weak_strike', name: '弱點打擊', icon: '🎯', cd: 5.5, mp: 24 },
+          { id: 'quake', name: '地震波', icon: '🌋', cd: 10.0, mp: 42 }
+        ]
+      },
+      mage: {
+        name: '法師', icon: '🔮', color: '#a855f7', trim: '#f0abfc',
+        maxHp: 420, maxMp: 280, pAtk: 26, mAtk: 78, defense: 22, speed: 240, crit: 16,
+        skills: [
+          { id: 'basic', name: '奧術彈', icon: '🔮', cd: 0.32, mp: 0 },
+          { id: 'heal_stream', name: '恢復氣流', icon: '💚', cd: 15.0, mp: 38 },
+          { id: 'fireball', name: '火焰球', icon: '🔥', cd: 4.5, mp: 22 },
+          { id: 'tornado', name: '水龍捲', icon: '🌊', cd: 11.0, mp: 50 }
+        ]
+      },
+      ranger: {
+        name: '弓箭手', icon: '🏹', color: '#22c55e', trim: '#bbf7d0',
+        maxHp: 490, maxMp: 205, pAtk: 60, mAtk: 46, defense: 30, speed: 295, crit: 24,
+        skills: [
+          { id: 'basic', name: '疾箭', icon: '🏹', cd: 0.26, mp: 0 },
+          { id: 'haste', name: '增速術', icon: '💨', cd: 13.0, mp: 26 },
+          { id: 'pierce_shot', name: '貫穿射擊', icon: '🏹', cd: 5.0, mp: 24 },
+          { id: 'arrow_rain', name: '箭矢雨', icon: '🌧️', cd: 10.5, mp: 46 }
+        ]
+      }
+    };
+
+    function getScaledStats(classKey, level) {
+      const def = CLASS_DEFS[classKey];
+      const lv = Math.max(1, level || 1);
+      const defense = def.defense + (lv - 1) * 3;
+      const reductionPct = Math.min(65, Math.round((defense / (defense + 120)) * 100));
+      return {
+        maxHp: def.maxHp + (lv - 1) * 52,
+        maxMp: def.maxMp + (lv - 1) * 16,
+        pAtk: def.pAtk + (lv - 1) * 6,
+        mAtk: def.mAtk + (lv - 1) * 5,
+        defense,
+        reductionPct,
+        speed: def.speed,
+        crit: Math.min(75, def.crit + Math.floor((lv - 1) * 0.4))
+      };
+    }
+
+    function openStatsModal() {
+      const lp = WorldState.players[localId];
+      const activeKey = lp ? lp.classKey : selectedClass;
+      const lv = lp ? lp.level : (loadSave()[activeKey]?.level || 1);
+      document.getElementById('stats-subtitle').textContent = `目前基準：${CLASS_DEFS[activeKey].name} Lv.${lv}（各職業依自身存檔等級換算）`;
+      const tbody = document.getElementById('stats-tbody');
+      tbody.innerHTML = '';
+      ['knight', 'mage', 'ranger'].forEach(k => {
+        const def = CLASS_DEFS[k];
+        const pLv = (lp && lp.classKey === k) ? lp.level : (loadSave()[k]?.level || 1);
+        const s = getScaledStats(k, pLv);
+        const tr = document.createElement('tr');
+        if (k === activeKey) tr.className = 'current-class';
+        tr.innerHTML = `
+          <td><strong style="color:${def.color}">${def.icon} ${def.name}</strong> <span style="color:#94a3b8;font-size:11px;">Lv.${pLv}</span></td>
+          <td>${s.maxHp}</td>
+          <td>${s.maxMp}</td>
+          <td>${s.pAtk}</td>
+          <td>${s.mAtk}</td>
+          <td>${s.defense} <span style="color:#86efac;font-size:11px;">(-${s.reductionPct}%)</span></td>
+          <td>${s.speed}</td>
+          <td>${s.crit}%</td>
+        `;
+        tbody.appendChild(tr);
+      });
+      document.getElementById('stats-overlay').style.display = 'flex';
+    }
+
+    const AudioSys = {
+      ctx: null,
+      init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+      play(type) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime, osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        if (type === 'hit') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(190, now); osc.frequency.exponentialRampToValueAtTime(55, now + 0.08); gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08); osc.start(now); osc.stop(now + 0.09); }
+        else if (type === 'skill') { osc.type = 'triangle'; osc.frequency.setValueAtTime(340, now); osc.frequency.exponentialRampToValueAtTime(680, now + 0.14); gain.gain.setValueAtTime(0.09, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16); osc.start(now); osc.stop(now + 0.17); }
+        else if (type === 'boss') { osc.type = 'square'; osc.frequency.setValueAtTime(110, now); osc.frequency.exponentialRampToValueAtTime(38, now + 0.25); gain.gain.setValueAtTime(0.11, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26); osc.start(now); osc.stop(now + 0.27); }
+      }
+    };
+
+    let mapProps = [];
+    function generateMapProps(radius) {
+      mapProps = [];
+      for (let i = 0; i < 64; i++) { const ang = (i / 64) * Math.PI * 2 + (Math.random() - 0.5) * 0.12; const dist = 220 + Math.random() * (radius - 320); mapProps.push({ x: Math.cos(ang) * dist, y: Math.sin(ang) * dist, r: 10 + Math.random() * 18 }); }
+    }
+
+    function createPlayerState(id, name, classKey, x, y, isLocal = false) {
+      const saved = isLocal ? (loadSave()[classKey] || null) : null;
+      const level = saved?.level || 1;
+      const st = getScaledStats(classKey, level);
+      return {
+        id, name, classKey, isLocal, x, y, aimAngle: 0, aimWorldX: x + 220, aimWorldY: y, walkPhase: 0,
+        level, xp: saved?.xp || 0, nextXp: saved?.nextXp || BASE_NEXT_XP,
+        hp: st.maxHp, maxHp: st.maxHp, mp: st.maxMp, maxMp: st.maxMp,
+        shield: 0, invulnTimer: 0,
+        atkBuffTimer: 0, healBuffTimer: 0, healTick: 0, speedBuffTimer: 0,
+        cooldowns: [0, 0, 0, 0]
+      };
+    }
+
+    const WorldState = {
+      mapId: 'lobby-1', arenaRadius: 740, players: {}, mobs: [], boss: null,
+      waveIndex: 0, bossSpawned: false, portalCharge: 0, activePortalTarget: null, gateCooldown: 0,
+      projectiles: [], aoeZones: [], slashes: [], particles: [], floatingTexts: [],
+      dungeonState: 'ACTIVE', respawnTimer: 0
+    };
+
+    const localId = 'p_local';
+    let selectedClass = 'knight', gameRunning = false, paused = false, shakeTime = 0, botEnabled = false;
+
+    const chatMessagesEl = document.getElementById('chat-messages'), chatInputEl = document.getElementById('chat-input'), chatBoxEl = document.getElementById('chat-box');
+    function appendChat(senderName, classKey, text, isSystem = false) {
+      const row = document.createElement('div'); row.className = isSystem ? 'chat-msg chat-sys' : 'chat-msg';
+      if (isSystem) row.textContent = `[系統] ${text}`;
+      else { const def = CLASS_DEFS[classKey] || CLASS_DEFS.knight; const s = document.createElement('strong'); s.style.color = def.color; s.textContent = `${def.icon} ${senderName}: `; const t = document.createElement('span'); t.textContent = text; row.appendChild(s); row.appendChild(t); }
+      chatMessagesEl.appendChild(row);
+      while (chatMessagesEl.children.length > 80) chatMessagesEl.removeChild(chatMessagesEl.firstChild);
+      chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+    }
+    document.getElementById('chat-header').addEventListener('click', () => { chatBoxEl.classList.toggle('collapsed'); document.getElementById('chat-toggle').textContent = chatBoxEl.classList.contains('collapsed') ? '展開' : '收合'; });
+    document.getElementById('chat-form').addEventListener('submit', e => { e.preventDefault(); const text = chatInputEl.value.trim().slice(0, 80); const lp = WorldState.players[localId]; if (text && lp) appendChat(lp.name, lp.classKey, text, false); chatInputEl.value = ''; chatInputEl.blur(); });
+
+    const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d');
+    const miniCanvas = document.getElementById('minimap'), miniCtx = miniCanvas.getContext('2d');
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let viewW = window.innerWidth || 1280, viewH = window.innerHeight || 720;
+    function resize() { viewW = window.innerWidth || 1280; viewH = window.innerHeight || 720; canvas.width = viewW * dpr; canvas.height = viewH * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    window.addEventListener('resize', resize); resize();
+
+    const keys = {}, mouse = { x: viewW / 2, y: viewH / 2, down: false, moved: false }, joy = { active: false, dx: 0, dy: 0, startX: 0, startY: 0 };
+    window.addEventListener('keydown', e => {
+      if (document.activeElement === chatInputEl) return;
+      const k = e.key.toLowerCase(); keys[k] = true;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) { e.preventDefault(); if (e.code === 'Space') AudioSys.init(); }
+      if (e.key === 'Enter' && gameRunning) { e.preventDefault(); chatBoxEl.classList.remove('collapsed'); document.getElementById('chat-toggle').textContent = '收合'; chatInputEl.focus(); return; }
+      if (!gameRunning) {
+        if (k === '1' && document.getElementById('end-overlay').style.display === 'flex') { document.getElementById('end-overlay').style.display = 'none'; resetDungeonEntities(); gameRunning = true; }
+        if (k === '2' && document.getElementById('end-overlay').style.display === 'flex') { document.getElementById('end-overlay').style.display = 'none'; gameRunning = true; applyZone('lobby-1'); }
+        return;
+      }
+      if (k === 'p') togglePause();
+      if (!paused && WorldState.dungeonState === 'ACTIVE') {
+        if (k === '1') castSkill(WorldState.players[localId], 1);
+        if (k === '2') castSkill(WorldState.players[localId], 2);
+        if (k === '3') castSkill(WorldState.players[localId], 3);
+      }
+    });
+    window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+    canvas.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.moved = true; });
+    canvas.addEventListener('mousedown', e => { AudioSys.init(); mouse.x = e.clientX; mouse.y = e.clientY; mouse.moved = true; mouse.down = true; });
+    window.addEventListener('mouseup', () => { mouse.down = false; });
+
+    const joyZone = document.getElementById('joystick-zone'), joyKnob = document.getElementById('joystick-knob');
+    joyZone.addEventListener('touchstart', e => { AudioSys.init(); const t = e.touches[0]; const r = joyZone.getBoundingClientRect(); joy.active = true; joy.startX = r.left + r.width / 2; joy.startY = r.top + r.height / 2; updateJoy(t.clientX, t.clientY); }, { passive: false });
+    joyZone.addEventListener('touchmove', e => { e.preventDefault(); if (joy.active) updateJoy(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
+    joyZone.addEventListener('touchend', () => { joy.active = false; joy.dx = 0; joy.dy = 0; joyKnob.style.transform = 'translate(0px, 0px)'; });
+    function updateJoy(cx, cy) { const maxR = 38; let dx = cx - joy.startX, dy = cy - joy.startY; const d = Math.hypot(dx, dy); if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; } joy.dx = dx / maxR; joy.dy = dy / maxR; joyKnob.style.transform = `translate(${dx}px, ${dy}px)`; }
+
+    function syncClassSelectionUI() {
+      document.querySelectorAll('.class-card').forEach(x => x.classList.toggle('active', x.dataset.class === selectedClass));
+    }
+    document.querySelectorAll('.class-card').forEach(c => c.addEventListener('click', () => { selectedClass = c.dataset.class; syncClassSelectionUI(); }));
+    document.querySelectorAll('.map-card').forEach(c => c.addEventListener('click', () => {
+      const target = c.dataset.map; const lp = WorldState.players[localId]; const req = MAP_DEFS[target]?.reqLevel || 1;
+      if (lp && lp.level < req) { showGateBanner(`需要 Lv.${req} 才能挑戰「${MAP_DEFS[target].name}」！先去米蘭諾練等區升等吧`); return; }
+      document.getElementById('map-overlay').style.display = 'none'; applyZone(target);
+    }));
+    document.getElementById('btn-start').addEventListener('click', () => { AudioSys.init(); startGame(); });
+    document.getElementById('btn-stats').addEventListener('click', openStatsModal);
+    document.getElementById('btn-stats-start').addEventListener('click', openStatsModal);
+    document.getElementById('btn-stats-close').addEventListener('click', () => { document.getElementById('stats-overlay').style.display = 'none'; });
+    document.getElementById('btn-lobby').addEventListener('click', () => applyZone('lobby-1'));
+    document.getElementById('btn-switch-class').addEventListener('click', () => {
+      const lp = WorldState.players[localId];
+      if (lp) persistPlayerSave(lp);
+      paused = false; gameRunning = false; mouse.down = false;
+      document.getElementById('btn-pause').textContent = '暫停 (P)';
+      document.getElementById('map-overlay').style.display = 'none';
+      document.getElementById('end-overlay').style.display = 'none';
+      refreshSavedLevelBadges();
+      syncClassSelectionUI();
+      document.getElementById('start-overlay').style.display = 'flex';
+    });
+    document.getElementById('btn-save').addEventListener('click', () => {
+      const lp = WorldState.players[localId];
+      if (!lp) return;
+      persistPlayerSave(lp);
+      refreshSavedLevelBadges();
+      addText(lp.x, lp.y - 42, '已手動存檔', '#93c5fd', 15);
+      appendChat('', '', `已手動儲存 ${CLASS_DEFS[lp.classKey].name} (Lv.${lp.level}) 存檔。`, true);
+    });
+    document.getElementById('btn-clear-save').addEventListener('click', clearAllSaves);
+    document.getElementById('btn-retry').addEventListener('click', () => { document.getElementById('end-overlay').style.display = 'none'; resetDungeonEntities(); gameRunning = true; });
+    document.getElementById('btn-back-lobby').addEventListener('click', () => { document.getElementById('end-overlay').style.display = 'none'; gameRunning = true; applyZone('lobby-1'); });
+    document.getElementById('btn-pause').addEventListener('click', togglePause);
+    document.getElementById('btn-bot').addEventListener('click', () => { botEnabled = !botEnabled; document.getElementById('btn-bot').textContent = `模擬隊友: ${botEnabled ? '開' : '關'}`; if (botEnabled && !WorldState.players['p_bot1']) WorldState.players['p_bot1'] = createPlayerState('p_bot1', '隊友AI', selectedClass === 'mage' ? 'knight' : 'mage', 120, 150, false); else if (!botEnabled) delete WorldState.players['p_bot1']; });
+    document.getElementById('btn-map').addEventListener('click', () => { refreshMapLocks(); document.getElementById('map-overlay').style.display = 'flex'; });
+    document.getElementById('btn-map-close').addEventListener('click', () => { document.getElementById('map-overlay').style.display = 'none'; });
+    document.querySelectorAll('.skill-slot').forEach(el => el.addEventListener('click', () => { AudioSys.init(); if (!gameRunning || paused || WorldState.dungeonState !== 'ACTIVE') return; castSkill(WorldState.players[localId], Number(el.dataset.slot)); }));
+
+    function showGateBanner(msg) { const b = document.getElementById('gate-banner'); b.textContent = msg; b.style.display = 'block'; WorldState.gateCooldown = 2.0; }
+    function refreshMapLocks() { const lv = WorldState.players[localId]?.level || 1; document.querySelectorAll('.map-card').forEach(c => { const req = MAP_DEFS[c.dataset.map]?.reqLevel || 1; c.classList.toggle('locked', lv < req); }); }
+    function togglePause() { if (!gameRunning) return; paused = !paused; document.getElementById('btn-pause').textContent = paused ? '繼續 (P)' : '暫停 (P)'; }
+
+    function spawnWave(waveIdx) {
+      const md = MAP_DEFS[WorldState.mapId], w = md.waves[waveIdx];
+      if (!w) { spawnBoss(); return; }
+      WorldState.mobs = [];
+      for (let i = 0; i < w.count; i++) { const ang = (i / w.count) * Math.PI * 2 + Math.random() * 0.4; const dist = 360 + Math.random() * 360; WorldState.mobs.push({ x: Math.cos(ang) * dist, y: Math.sin(ang) * dist, r: 20, hp: w.hp, maxHp: w.hp, speed: w.speed, dmg: w.dmg, color: w.color, label: w.label, atkCd: 0.9 + Math.random() * 0.4 }); }
+      document.getElementById('boss-hud').style.display = 'none';
+      document.getElementById('wave-badge').textContent = md.isTraining ? `米蘭諾練等區：${w.label} (無限刷新)` : `波次 ${waveIdx + 1}/${md.waves.length}：${w.label}`;
+    }
+
+    function spawnBoss() {
+      const md = MAP_DEFS[WorldState.mapId]; WorldState.bossSpawned = true;
+      WorldState.boss = { x: 0, y: -260, radius: 50, hp: md.bossHp, maxHp: md.bossHp, phase: 1, attackTimer: 1.35, stunTimer: 0, slowTimer: 0, color: md.bossColor };
+      document.getElementById('boss-hud').style.display = 'block';
+      document.getElementById('boss-title').textContent = md.bossName;
+      document.getElementById('wave-badge').textContent = `首領討伐：${md.bossName}`;
+      shakeTime = 0.4; AudioSys.play('boss');
+    }
+
+    function applyZone(mapId) {
+      const key = MAP_DEFS[mapId] ? mapId : 'lobby-1'; const md = MAP_DEFS[key];
+      WorldState.mapId = key; WorldState.arenaRadius = md.radius; WorldState.portalCharge = 0; WorldState.activePortalTarget = null;
+      generateMapProps(md.radius);
+      document.getElementById('zone-badge').textContent = `📍 ${md.name} (${key})`;
+      document.querySelectorAll('.map-card').forEach(c => c.classList.toggle('active', c.dataset.map === key));
+      resetDungeonEntities();
+      appendChat('', '', `已進入「${md.name}」`, true);
+    }
+
+    function resetDungeonEntities() {
+      const md = MAP_DEFS[WorldState.mapId] || MAP_DEFS['lobby-1'];
+      WorldState.projectiles = []; WorldState.aoeZones = []; WorldState.slashes = []; WorldState.particles = []; WorldState.floatingTexts = [];
+      WorldState.mobs = []; WorldState.boss = null; WorldState.waveIndex = 0; WorldState.bossSpawned = false; WorldState.portalCharge = 0; WorldState.activePortalTarget = null;
+      WorldState.dungeonState = 'ACTIVE'; WorldState.respawnTimer = 0;
+      document.getElementById('respawn-banner').style.display = 'none';
+      document.getElementById('boss-hud').style.display = 'none';
+      for (const p of Object.values(WorldState.players)) {
+        const st = getScaledStats(p.classKey, p.level);
+        p.maxHp = st.maxHp; p.hp = p.maxHp;
+        p.maxMp = st.maxMp; p.mp = p.maxMp;
+        p.shield = 0; p.invulnTimer = 0; p.atkBuffTimer = 0; p.healBuffTimer = 0; p.healTick = 0; p.speedBuffTimer = 0;
+        p.cooldowns = [0, 0, 0, 0];
+        if (p.isLocal) { p.x = 0; p.y = md.isLobby ? 80 : 520; } else if (p.id === 'p_bot1') { p.x = 120; p.y = md.isLobby ? 120 : 480; }
+        p.aimWorldX = p.x + 220; p.aimWorldY = p.y;
+      }
+      if (md.isLobby) { document.getElementById('wave-badge').textContent = '村莊：先去米蘭諾練等區升等'; return; }
+      if (md.waves && md.waves.length > 0) spawnWave(0); else spawnBoss();
+    }
+
+    function startGame() {
+      WorldState.players = {}; WorldState.players[localId] = createPlayerState(localId, '冒險者', selectedClass, 0, 80, true);
+      if (botEnabled) WorldState.players['p_bot1'] = createPlayerState('p_bot1', '隊友AI', selectedClass === 'mage' ? 'knight' : 'mage', 120, 120, false);
+      const def = CLASS_DEFS[selectedClass];
+      document.querySelectorAll('.skill-slot').forEach((el, i) => { el.querySelector('.icon').textContent = def.skills[i].icon; el.querySelector('.label').textContent = def.skills[i].name; });
+      document.getElementById('start-overlay').style.display = 'none'; document.getElementById('end-overlay').style.display = 'none';
+      document.getElementById('player-hud').style.display = 'block'; document.getElementById('top-right').style.display = 'flex';
+      document.getElementById('skill-bar').style.display = 'flex'; chatBoxEl.style.display = 'flex'; chatMessagesEl.innerHTML = '';
+      paused = false; gameRunning = true; applyZone('lobby-1');
+    }
+
+    function gainXp(amount) {
+      if (!MAP_DEFS[WorldState.mapId]?.isTraining) return;
+      const p = WorldState.players[localId]; if (!p) return;
+      p.xp += amount;
+      let leveled = 0;
+      while (p.xp >= p.nextXp && leveled < 8) {
+        p.xp -= p.nextXp; p.level += 1; p.nextXp = Math.round(p.nextXp * XP_GROWTH);
+        leveled += 1;
+      }
+      if (leveled > 0) {
+        const st = getScaledStats(p.classKey, p.level);
+        p.maxHp = st.maxHp; p.hp = p.maxHp; p.maxMp = st.maxMp; p.mp = p.maxMp;
+        if (WorldState.particles.length < 180) spawnBurst(p.x, p.y, '#fde047', 16, 200);
+        addText(p.x, p.y - 46, `LEVEL UP! Lv.${p.level}`, '#fde047', 21);
+        appendChat('', '', `升級至 Lv.${p.level}！`, true);
+      }
+      scheduleSave(p);
+    }
+
+    function addText(x, y, text, color = '#fff', size = 15) {
+      if (WorldState.floatingTexts.length >= 60) WorldState.floatingTexts.shift();
+      WorldState.floatingTexts.push({ x, y, text, color, size, life: 0.78, maxLife: 0.78 });
+    }
+    function spawnBurst(x, y, color, count = 12, speed = 170, baseAngle = null, spread = Math.PI * 2) {
+      for (let i = 0; i < count; i++) {
+        if (WorldState.particles.length >= 220) break;
+        const a = baseAngle === null ? Math.random() * Math.PI * 2 : baseAngle + (Math.random() - 0.5) * spread;
+        const s = (0.45 + Math.random() * 0.85) * speed;
+        WorldState.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, color, size: 2.5 + Math.random() * 3.5, life: 0.32 + Math.random() * 0.25, maxLife: 0.58 });
+      }
+    }
+
+    function clampToArena(x, y) {
+      const d = Math.hypot(x, y);
+      const maxR = WorldState.arenaRadius - 30;
+      if (d > maxR && d > 0) return { x: (x / d) * maxR, y: (y / d) * maxR };
+      return { x, y };
+    }
+
+    function applyDamageToEnemies(x, y, radius, amount, isCrit = false, opts = {}) {
+      const lp = WorldState.players[localId];
+      const st = lp ? getScaledStats(lp.classKey, lp.level) : null;
+      const atkMult = opts.atkMult ?? (lp && lp.atkBuffTimer > 0 ? 1.45 : 1);
+      const statFactor = st ? (opts.damageType === 'magic' ? (st.mAtk / 50) : (st.pAtk / 55)) : 1;
+      const critChance = st ? st.crit / 100 : 0.15;
+      const rolledCrit = isCrit || Math.random() < critChance;
+      const scaled = Math.max(1, Math.round(amount * statFactor * atkMult * (rolledCrit ? 1.45 : 1)));
+      const inTraining = Boolean(MAP_DEFS[WorldState.mapId]?.isTraining);
+      let hitAny = false;
+      let xpGainBatch = 0;
+
+      for (let i = WorldState.mobs.length - 1; i >= 0; i--) {
+        const m = WorldState.mobs[i];
+        if (!m) continue;
+        if (Math.hypot(m.x - x, m.y - y) <= m.r + radius) {
+          m.hp -= scaled; hitAny = true;
+          if (WorldState.floatingTexts.length < 60) {
+            addText(m.x + (Math.random() - 0.5) * 24, m.y - 26, rolledCrit ? `爆擊 ${scaled}!` : `${scaled}`, rolledCrit ? '#fde047' : '#e2e8f0', rolledCrit ? 17 : 13);
+          }
+          if (WorldState.particles.length < 180) {
+            spawnBurst(m.x, m.y, m.color, 5, 130, opts.hitAngle ?? null, 1.3);
+          }
+          if (m.hp <= 0) {
+            if (WorldState.particles.length < 180) spawnBurst(m.x, m.y, '#fde047', 8, 180);
+            if (inTraining) xpGainBatch += 95;
+            WorldState.mobs.splice(i, 1);
+          }
+        }
+      }
+      if (xpGainBatch > 0) gainXp(xpGainBatch);
+
+      const b = WorldState.boss;
+      if (b && b.hp > 0 && Math.hypot(b.x - x, b.y - y) <= b.radius + radius) {
+        b.hp = Math.max(0, b.hp - scaled); hitAny = true;
+        if (opts.stun) b.stunTimer = Math.max(b.stunTimer, opts.stun * 0.65);
+        if (opts.slow) b.slowTimer = Math.max(b.slowTimer, opts.slow * 0.7);
+        if (WorldState.floatingTexts.length < 60) {
+          addText(b.x + (Math.random() - 0.5) * 40, b.y - 44, rolledCrit ? `爆擊 ${scaled}!` : `${scaled}`, rolledCrit ? '#fde047' : '#fff', rolledCrit ? 19 : 14);
+        }
+        if (WorldState.particles.length < 180) spawnBurst(x, y, '#fb923c', 7, 160, opts.hitAngle ?? null, 1.2);
+        if (b.hp > 0 && b.hp <= b.maxHp * 0.5 && b.phase === 1) {
+          const md = MAP_DEFS[WorldState.mapId]; b.phase = 2; b.color = md.p2Color; shakeTime = 0.45; AudioSys.play('boss');
+          addText(b.x, b.y - 82, `${md.bossName} 進入狂暴 P2！`, '#f472b6', 20);
+        }
+      }
+      if (hitAny) AudioSys.play('hit');
+    }
+
+    function getCursorGroundPos(p) {
+      if (p.isLocal && mouse.moved && !window.matchMedia('(pointer: coarse)').matches) {
+        return clampToArena(p.aimWorldX, p.aimWorldY);
+      }
+      const target = WorldState.boss || WorldState.mobs[0];
+      if (target) return clampToArena(target.x, target.y);
+      return clampToArena(p.x + Math.cos(p.aimAngle) * 240, p.y + Math.sin(p.aimAngle) * 240);
+    }
+
+    function castSkill(p, slot) {
+      if (!p || p.hp <= 0) return;
+      const def = CLASS_DEFS[p.classKey]; const sk = def.skills[slot];
+      if (!sk || p.cooldowns[slot] > 0 || p.mp < sk.mp) return;
+      p.cooldowns[slot] = sk.cd; p.mp -= sk.mp; const ang = p.aimAngle;
+      const groundPos = getCursorGroundPos(p);
+      const atkMult = p.atkBuffTimer > 0 ? 1.45 : 1;
+
+      if (slot === 0) {
+        if (p.classKey === 'knight') {
+          WorldState.slashes.push({ x: p.x, y: p.y, ang, radius: 78, life: 0.18, maxLife: 0.18, color: p.atkBuffTimer > 0 ? '#f87171' : '#7dd3fc' });
+          applyDamageToEnemies(p.x + Math.cos(ang) * 44, p.y + Math.sin(ang) * 44, 56, 58, false, { hitAngle: ang, atkMult, damageType: 'phys' });
+        } else {
+          WorldState.projectiles.push({
+            from: 'player', x: p.x, y: p.y,
+            vx: Math.cos(ang) * (p.classKey === 'ranger' ? 760 : 560),
+            vy: Math.sin(ang) * (p.classKey === 'ranger' ? 760 : 560),
+            radius: p.classKey === 'ranger' ? 5 : 8,
+            color: p.classKey === 'ranger' ? '#4ade80' : '#c084fc',
+            dmg: p.classKey === 'mage' ? 52 : 54,
+            damageType: p.classKey === 'mage' ? 'magic' : 'phys',
+            atkMult, life: 1.2, pierce: false, trail: []
+          });
+        }
+        return;
+      }
+
+      AudioSys.play('skill');
+      if (p.classKey === 'knight') {
+        if (slot === 1) {
+          p.atkBuffTimer = 8.0;
+          addText(p.x, p.y - 40, '血之誓約！攻擊 +45%', '#fca5a5', 16);
+          spawnBurst(p.x, p.y, '#ef4444', 14, 160);
+        } else if (slot === 2) {
+          WorldState.slashes.push({ x: p.x, y: p.y, ang, radius: 105, life: 0.22, maxLife: 0.22, color: '#fde047' });
+          applyDamageToEnemies(p.x + Math.cos(ang) * 62, p.y + Math.sin(ang) * 62, 68, 220, true, { hitAngle: ang, stun: 0.6, atkMult, damageType: 'phys' });
+        } else if (slot === 3) {
+          shakeTime = 0.28;
+          WorldState.aoeZones.push({ from: 'player', x: p.x, y: p.y, radius: 175, delay: 0.1, life: 0.48, color: '#f59e0b', dmg: 295, stun: 1.4, atkMult, damageType: 'phys' });
+        }
+      } else if (p.classKey === 'mage') {
+        if (slot === 1) {
+          p.healBuffTimer = 6.0; p.healTick = 0.1;
+          addText(p.x, p.y - 40, '恢復氣流啟動', '#86efac', 15);
+          spawnBurst(p.x, p.y, '#4ade80', 14, 140);
+        } else if (slot === 2) {
+          WorldState.projectiles.push({
+            from: 'player', x: p.x, y: p.y, vx: Math.cos(ang) * 600, vy: Math.sin(ang) * 600,
+            radius: 12, color: '#fb923c', dmg: 235, explodeRadius: 95, life: 1.35, pierce: false, isCrit: true, damageType: 'magic', trail: []
+          });
+        } else if (slot === 3) {
+          WorldState.aoeZones.push({
+            from: 'player', x: groundPos.x, y: groundPos.y, radius: 125,
+            delay: 0.08, life: 3.0, tickInterval: 0.4, tickTimer: 0.08,
+            color: '#38bdf8', dmg: 76, slow: 1.0, isDot: true, damageType: 'magic'
+          });
+        }
+      } else if (p.classKey === 'ranger') {
+        if (slot === 1) {
+          p.speedBuffTimer = 6.0;
+          addText(p.x, p.y - 40, '增速術！跑速 +40%', '#86efac', 15);
+          spawnBurst(p.x, p.y, '#22c55e', 14, 140);
+        } else if (slot === 2) {
+          WorldState.projectiles.push({
+            from: 'player', x: p.x, y: p.y, vx: Math.cos(ang) * 960, vy: Math.sin(ang) * 960,
+            radius: 8, color: '#fde047', dmg: 215, life: 1.1, pierce: true, isCrit: true, damageType: 'phys', trail: []
+          });
+        } else if (slot === 3) {
+          for (let i = 0; i < 3; i++) {
+            const jx = i === 0 ? 0 : (Math.random() - 0.5) * 44;
+            const jy = i === 0 ? 0 : (Math.random() - 0.5) * 44;
+            const pos = clampToArena(groundPos.x + jx, groundPos.y + jy);
+            WorldState.aoeZones.push({
+              from: 'player', x: pos.x, y: pos.y, radius: 135,
+              delay: 0.22 + i * 0.32, life: 0.3, color: '#4ade80', dmg: 145, damageType: 'phys'
+            });
+          }
+        }
+      }
+    }
+
+    let lastTime = performance.now();
+    function update(dt) {
+      if (!gameRunning || paused) return;
+      if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+      if (WorldState.gateCooldown > 0) { WorldState.gateCooldown -= dt; if (WorldState.gateCooldown <= 0) document.getElementById('gate-banner').style.display = 'none'; }
+      const md = MAP_DEFS[WorldState.mapId];
+      if (!md.isLobby && WorldState.dungeonState === 'WIPED') {
+        WorldState.respawnTimer -= dt; const b = document.getElementById('respawn-banner'); b.style.display = 'block'; b.textContent = `全隊陣亡！副本將於 ${Math.max(1, Math.ceil(WorldState.respawnTimer))} 秒後重置並復活全員…`;
+        if (WorldState.respawnTimer <= 0) resetDungeonEntities(); return;
+      }
+      const alive = Object.values(WorldState.players).filter(p => p.hp > 0);
+      if (!md.isLobby && alive.length === 0) { WorldState.dungeonState = 'WIPED'; WorldState.respawnTimer = 5.0; return; }
+
+      if (!md.isLobby) {
+        if (md.isTraining && WorldState.mobs.length === 0) spawnWave(0);
+        else if (!md.isTraining && !WorldState.bossSpawned && WorldState.mobs.length === 0) { if (WorldState.waveIndex + 1 < md.waves.length) { WorldState.waveIndex += 1; spawnWave(WorldState.waveIndex); } else spawnBoss(); }
+        if (WorldState.boss && WorldState.boss.hp <= 0) { WorldState.dungeonState = 'CLEARED'; endGame(true); return; }
+      }
+
+      const typing = document.activeElement === chatInputEl;
+      const focusEnemy = WorldState.boss || WorldState.mobs[0] || { x: 0, y: -260 };
+
+      for (const p of Object.values(WorldState.players)) {
+        if (p.hp <= 0) continue;
+        const st = getScaledStats(p.classKey, p.level);
+        p.mp = Math.min(p.maxMp, p.mp + 15 * dt);
+        if (p.invulnTimer > 0) p.invulnTimer -= dt;
+        if (p.atkBuffTimer > 0) p.atkBuffTimer -= dt;
+        if (p.speedBuffTimer > 0) p.speedBuffTimer -= dt;
+        if (p.healBuffTimer > 0) {
+          p.healBuffTimer -= dt; p.healTick -= dt;
+          if (p.healTick <= 0) {
+            p.healTick = 1.0;
+            const amt = Math.max(12, Math.round(p.maxHp * 0.045));
+            p.hp = Math.min(p.maxHp, p.hp + amt);
+            addText(p.x, p.y - 30, `+${amt}`, '#4ade80', 13);
+          }
+        }
+        for (let i = 0; i < 4; i++) p.cooldowns[i] = Math.max(0, p.cooldowns[i] - dt);
+        let mx = 0, my = 0;
+        if (p.isLocal) {
+          if (!typing) {
+            if (keys['w']) my -= 1; if (keys['s']) my += 1; if (keys['a']) mx -= 1; if (keys['d']) mx += 1;
+            let ax = 0, ay = 0;
+            if (keys['arrowup']) ay -= 1; if (keys['arrowdown']) ay += 1; if (keys['arrowleft']) ax -= 1; if (keys['arrowright']) ax += 1;
+            if (ax !== 0 || ay !== 0) {
+              p.aimAngle = Math.atan2(ay, ax);
+              p.aimWorldX = p.x + Math.cos(p.aimAngle) * 260;
+              p.aimWorldY = p.y + Math.sin(p.aimAngle) * 260;
+            } else if (window.matchMedia('(pointer: coarse)').matches) {
+              p.aimAngle = Math.atan2(focusEnemy.y - p.y, focusEnemy.x - p.x);
+              p.aimWorldX = focusEnemy.x; p.aimWorldY = focusEnemy.y;
+            } else {
+              p.aimWorldX = p.x + (mouse.x - viewW / 2);
+              p.aimWorldY = p.y + (mouse.y - viewH / 2);
+              p.aimAngle = Math.atan2(mouse.y - viewH / 2, mouse.x - viewW / 2);
+            }
+          }
+          if (joy.active) { mx = joy.dx; my = joy.dy; }
+          if ((mouse.down || keys[' ']) && !typing) castSkill(p, 0);
+        } else {
+          const d = Math.hypot(focusEnemy.x - p.x, focusEnemy.y - p.y); p.aimAngle = Math.atan2(focusEnemy.y - p.y, focusEnemy.x - p.x);
+          if (!md.isLobby && d > (p.classKey === 'knight' ? 72 : 280)) { mx = Math.cos(p.aimAngle); my = Math.sin(p.aimAngle); }
+          if (!md.isLobby) { castSkill(p, 0); if (p.cooldowns[1] === 0 && p.mp > 40) castSkill(p, 1); }
+        }
+        const len = Math.hypot(mx, my);
+        if (len > 0.05) {
+          if (len > 1) { mx /= len; my /= len; }
+          const moveSpeed = st.speed * (p.speedBuffTimer > 0 ? 1.4 : 1);
+          p.x += mx * moveSpeed * dt; p.y += my * moveSpeed * dt; p.walkPhase += dt * 11;
+          const da = Math.hypot(p.x, p.y); if (da > WorldState.arenaRadius - 24) { p.x = (p.x / da) * (WorldState.arenaRadius - 24); p.y = (p.y / da) * (WorldState.arenaRadius - 24); }
+        } else p.walkPhase = 0;
+      }
+
+      const lp = WorldState.players[localId];
+      let hitPortal = null;
+      if (lp && md.portals) { for (const pt of md.portals) { if (Math.hypot(lp.x - pt.x, lp.y - pt.y) < 64) { hitPortal = pt; break; } } }
+      if (hitPortal) {
+        const req = MAP_DEFS[hitPortal.target]?.reqLevel || 1;
+        if (lp.level < req) {
+          if (WorldState.gateCooldown <= 0) showGateBanner(`需要 Lv.${req} 才能進入「${MAP_DEFS[hitPortal.target].name}」！`);
+          WorldState.portalCharge = 0;
+        } else {
+          if (WorldState.activePortalTarget !== hitPortal.target) { WorldState.activePortalTarget = hitPortal.target; WorldState.portalCharge = 0; }
+          WorldState.portalCharge += dt;
+          if (WorldState.portalCharge >= 1.0) applyZone(hitPortal.target);
+        }
+      } else { WorldState.portalCharge = Math.max(0, WorldState.portalCharge - dt * 2); if (WorldState.portalCharge === 0) WorldState.activePortalTarget = null; }
+
+      if (!md.isLobby) {
+        for (const m of WorldState.mobs) { const target = alive[0]; if (!target) break; const ang = Math.atan2(target.y - m.y, target.x - m.x); const dist = Math.hypot(target.x - m.x, target.y - m.y); if (dist > m.r + 22) { m.x += Math.cos(ang) * m.speed * dt; m.y += Math.sin(ang) * m.speed * dt; } m.atkCd -= dt; if (dist <= m.r + 38 && m.atkCd <= 0) { m.atkCd = 1.15; damagePlayer(target, m.dmg); } }
+        const b = WorldState.boss;
+        if (b && b.hp > 0) {
+          if (b.stunTimer > 0) b.stunTimer -= dt; if (b.slowTimer > 0) b.slowTimer -= dt;
+          const target = alive[0]; if (target) {
+            const bDist = Math.hypot(target.x - b.x, target.y - b.y); const bAng = Math.atan2(target.y - b.y, target.x - b.x);
+            if (b.stunTimer <= 0 && bDist > 96) { const sp = (b.phase === 2 ? 150 : 105) * (b.slowTimer > 0 ? 0.55 : 1); b.x += Math.cos(bAng) * sp * dt; b.y += Math.sin(bAng) * sp * dt; }
+            b.attackTimer -= dt;
+            if (b.attackTimer <= 0 && b.stunTimer <= 0) {
+              b.attackTimer = b.phase === 2 ? 1.15 : 1.85;
+              if (Math.random() < 0.55) { const cnt = b.phase === 2 ? 13 : 7; for (let i = 0; i < cnt; i++) { const a = bAng + (i - (cnt - 1) / 2) * 0.18; WorldState.projectiles.push({ from: 'boss', x: b.x, y: b.y, vx: Math.cos(a) * (b.phase === 2 ? 380 : 300), vy: Math.sin(a) * (b.phase === 2 ? 380 : 300), radius: 11, color: '#ef4444', dmg: b.phase === 2 ? 95 : 68, life: 2.4, trail: [] }); } AudioSys.play('boss'); }
+              else { const spots = b.phase === 2 ? 6 : 3; for (let i = 0; i < spots; i++) { const tx = i === 0 ? target.x : (Math.random() - 0.5) * 920; const ty = i === 0 ? target.y : (Math.random() - 0.5) * 920; WorldState.aoeZones.push({ from: 'boss', x: tx, y: ty, radius: 108, delay: 0.85, life: 0.35, color: '#ef4444', dmg: b.phase === 2 ? 145 : 105 }); } }
+            }
+          }
+        }
+      }
+
+      for (let i = WorldState.projectiles.length - 1; i >= 0; i--) {
+        const pr = WorldState.projectiles[i];
+        if (!pr) continue;
+        pr.trail.push({ x: pr.x, y: pr.y }); if (pr.trail.length > 5) pr.trail.shift();
+        pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.life -= dt; let rm = pr.life <= 0;
+        if (pr.from === 'player') {
+          const hitAngle = Math.atan2(pr.vy, pr.vx);
+          let triggered = false;
+          for (let j = WorldState.mobs.length - 1; j >= 0; j--) {
+            if (j >= WorldState.mobs.length) continue;
+            const m = WorldState.mobs[j];
+            if (!m) continue;
+            if (Math.hypot(m.x - pr.x, m.y - pr.y) < m.r + pr.radius) {
+              const rHit = pr.explodeRadius || (pr.radius + 14);
+              applyDamageToEnemies(pr.x, pr.y, rHit, pr.dmg, pr.isCrit, { hitAngle, atkMult: pr.atkMult, damageType: pr.damageType });
+              if (!triggered && pr.explodeRadius && WorldState.particles.length < 180) {
+                triggered = true;
+                spawnBurst(pr.x, pr.y, '#fb923c', 12, 180);
+              }
+              if (!pr.pierce) { rm = true; break; }
+            }
+          }
+          const b = WorldState.boss;
+          if (b && b.hp > 0 && Math.hypot(b.x - pr.x, b.y - pr.y) < b.radius + pr.radius) {
+            const rHit = pr.explodeRadius || (pr.radius + 6);
+            applyDamageToEnemies(pr.x, pr.y, rHit, pr.dmg, pr.isCrit, { hitAngle, atkMult: pr.atkMult, damageType: pr.damageType });
+            if (!triggered && pr.explodeRadius && WorldState.particles.length < 180) {
+              triggered = true;
+              spawnBurst(pr.x, pr.y, '#fb923c', 12, 180);
+            }
+            if (!pr.pierce) rm = true;
+          }
+        } else {
+          for (const p of alive) {
+            if (Math.hypot(p.x - pr.x, p.y - pr.y) < 18 + pr.radius) { damagePlayer(p, pr.dmg); rm = true; break; }
+          }
+        }
+        if (rm) WorldState.projectiles.splice(i, 1);
+      }
+
+      for (let i = WorldState.aoeZones.length - 1; i >= 0; i--) {
+        const z = WorldState.aoeZones[i]; if (!z) continue;
+        if (z.follow) { z.x = z.follow.x; z.y = z.follow.y; }
+        if (z.delay > 0) {
+          z.delay -= dt;
+          if (z.delay <= 0 && !z.isDot) {
+            if (z.from === 'player') applyDamageToEnemies(z.x, z.y, z.radius, z.dmg, z.dmg >= 250, { stun: z.stun, slow: z.slow, atkMult: z.atkMult, damageType: z.damageType });
+            else { AudioSys.play('boss'); shakeTime = 0.25; for (const p of alive) { if (Math.hypot(p.x - z.x, p.y - z.y) <= z.radius) damagePlayer(p, z.dmg); } }
+            if (WorldState.particles.length < 180) spawnBurst(z.x, z.y, z.color, 10, 170);
+          }
+        } else {
+          if (z.isDot) {
+            z.tickTimer -= dt;
+            if (z.tickTimer <= 0) {
+              z.tickTimer = z.tickInterval;
+              applyDamageToEnemies(z.x, z.y, z.radius, z.dmg, false, { slow: z.slow, damageType: z.damageType });
+              if (WorldState.particles.length < 180) spawnBurst(z.x, z.y, z.color, 5, 120);
+            }
+          }
+          z.life -= dt; if (z.life <= 0) WorldState.aoeZones.splice(i, 1);
+        }
+      }
+      for (let i = WorldState.slashes.length - 1; i >= 0; i--) { WorldState.slashes[i].life -= dt; if (WorldState.slashes[i].life <= 0) WorldState.slashes.splice(i, 1); }
+      for (let i = WorldState.particles.length - 1; i >= 0; i--) { const pt = WorldState.particles[i]; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt; if (pt.life <= 0) WorldState.particles.splice(i, 1); }
+      for (let i = WorldState.floatingTexts.length - 1; i >= 0; i--) { const ft = WorldState.floatingTexts[i]; ft.y -= 32 * dt; ft.life -= dt; if (ft.life <= 0) WorldState.floatingTexts.splice(i, 1); }
+      syncHUD();
+    }
+
+    function damagePlayer(p, dmg) {
+      if (p.invulnTimer > 0) { addText(p.x, p.y - 30, '閃避!', '#86efac', 13); return; }
+      const st = getScaledStats(p.classKey, p.level);
+      let r = Math.max(1, Math.round(dmg * (1 - st.reductionPct / 100)));
+      if (p.shield > 0) { const a = Math.min(p.shield, r); p.shield -= a; r -= a; }
+      if (r > 0) { p.hp = Math.max(0, p.hp - r); addText(p.x, p.y - 32, `-${r}`, '#fca5a5', 14); spawnBurst(p.x, p.y, '#ef4444', 6, 100); }
+    }
+    function syncHUD() {
+      const p = WorldState.players[localId]; if (!p) return;
+      const def = CLASS_DEFS[p.classKey];
+      const st = getScaledStats(p.classKey, p.level);
+      const hpCur = Math.ceil(p.hp), mpCur = Math.floor(p.mp);
+      document.getElementById('hud-class').textContent = `${def.name} · Lv.${p.level}`;
+      document.getElementById('hud-def').textContent = `防禦 ${st.defense}`;
+      document.getElementById('hp-fill').style.width = `${(p.hp / p.maxHp) * 100}%`;
+      document.getElementById('hp-text').textContent = `${hpCur} / ${p.maxHp}`;
+      document.getElementById('mp-fill').style.width = `${(p.mp / p.maxMp) * 100}%`;
+      document.getElementById('mp-text').textContent = `${mpCur} / ${p.maxMp}`;
+      document.getElementById('xp-fill').style.width = `${Math.min(100, (p.xp / p.nextXp) * 100)}%`;
+      const buffs = [];
+      if (p.atkBuffTimer > 0) buffs.push(`🩸 誓約 ${p.atkBuffTimer.toFixed(1)}s`);
+      if (p.healBuffTimer > 0) buffs.push(`💚 氣流 ${p.healBuffTimer.toFixed(1)}s`);
+      if (p.speedBuffTimer > 0) buffs.push(`💨 增速 ${p.speedBuffTimer.toFixed(1)}s`);
+      document.getElementById('buff-badge').textContent = buffs.join(' ｜ ');
+      const b = WorldState.boss; if (b) { document.getElementById('boss-hp-fill').style.width = `${(b.hp / b.maxHp) * 100}%`; document.getElementById('boss-hp-text').textContent = `${Math.ceil(b.hp)} / ${b.maxHp}`; }
+      document.querySelectorAll('.skill-slot').forEach((el, i) => { const m = el.querySelector('.cd-mask'); if (p.cooldowns[i] > 0) { el.classList.remove('ready'); m.style.display = 'flex'; m.textContent = p.cooldowns[i].toFixed(1); } else { el.classList.add('ready'); m.style.display = 'none'; } });
+    }
+    function endGame(victory) { gameRunning = false; document.getElementById('end-title').textContent = victory ? '🏆 討伐成功！' : '💀 挑戰失敗'; document.getElementById('end-desc').textContent = `區域：${MAP_DEFS[WorldState.mapId].name}`; document.getElementById('end-overlay').style.display = 'flex'; }
+
+function drawCharacter(p) {
+  const def = CLASS_DEFS[p.classKey];
+  const bob = Math.sin(p.walkPhase) * 2.5;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.beginPath();
+  ctx.ellipse(0, 14, 18, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  const drewSprite = SpriteSys.draw(p.classKey, p.x, p.y + bob * 0.4, 52, 0);
+  if (!drewSprite) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.aimAngle);
+    ctx.fillStyle = def.color;
+    ctx.beginPath();
+    ctx.arc(0, bob * 0.4, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = def.trim;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${p.name} Lv.${p.level}`, p.x, p.y - 30);
+  ctx.fillStyle = 'rgba(0,0,0,0.65)';
+  ctx.fillRect(p.x - 19, p.y - 25, 38, 4);
+  ctx.fillStyle = '#4ade80';
+  ctx.fillRect(p.x - 19, p.y - 25, 38 * (p.hp / p.maxHp), 4);
+}
+
+    function drawMinimap() {
+      const md = MAP_DEFS[WorldState.mapId];
+      const w = miniCanvas.width, h = miniCanvas.height, r = w / 2 - 4;
+      miniCtx.clearRect(0, 0, w, h);
+      const scale = r / WorldState.arenaRadius, cx = w / 2, cy = h / 2;
+      miniCtx.strokeStyle = 'rgba(148,163,184,0.35)'; miniCtx.beginPath(); miniCtx.arc(cx, cy, r, 0, Math.PI * 2); miniCtx.stroke();
+      if (md && md.portals) { for (const pt of md.portals) { miniCtx.fillStyle = pt.color; miniCtx.beginPath(); miniCtx.arc(cx + pt.x * scale, cy + pt.y * scale, 4, 0, Math.PI * 2); miniCtx.fill(); } }
+      miniCtx.fillStyle = '#fb7185';
+      for (const m of WorldState.mobs) { miniCtx.beginPath(); miniCtx.arc(cx + m.x * scale, cy + m.y * scale, 2.2, 0, Math.PI * 2); miniCtx.fill(); }
+      if (WorldState.boss && WorldState.boss.hp > 0) { miniCtx.fillStyle = '#f97316'; miniCtx.beginPath(); miniCtx.arc(cx + WorldState.boss.x * scale, cy + WorldState.boss.y * scale, 5, 0, Math.PI * 2); miniCtx.fill(); }
+      const lp = WorldState.players[localId];
+      if (lp) { miniCtx.fillStyle = '#4ade80'; miniCtx.beginPath(); miniCtx.arc(cx + lp.x * scale, cy + lp.y * scale, 3.8, 0, Math.PI * 2); miniCtx.fill(); }
+    }
+
+    function render() {
+      const md = MAP_DEFS[WorldState.mapId] || MAP_DEFS['lobby-1'];
+      ctx.fillStyle = md.bg; ctx.fillRect(0, 0, viewW, viewH);
+      const cam = WorldState.players[localId] || { x: 0, y: 0 };
+      const sx = shakeTime > 0 ? (Math.random() - 0.5) * 11 : 0, sy = shakeTime > 0 ? (Math.random() - 0.5) * 11 : 0;
+
+      ctx.save(); ctx.translate(viewW / 2 - cam.x + sx, viewH / 2 - cam.y + sy);
+      ctx.beginPath(); ctx.arc(0, 0, WorldState.arenaRadius, 0, Math.PI * 2); ctx.fillStyle = md.floor; ctx.fill(); ctx.lineWidth = 10; ctx.strokeStyle = md.border; ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 1;
+      for (let g = -WorldState.arenaRadius; g <= WorldState.arenaRadius; g += 180) {
+        ctx.beginPath(); ctx.moveTo(g, -WorldState.arenaRadius); ctx.lineTo(g, WorldState.arenaRadius); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-WorldState.arenaRadius, g); ctx.lineTo(WorldState.arenaRadius, g); ctx.stroke();
+      }
+      for (const pr of mapProps) { ctx.fillStyle = md.propColor; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.r, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 1;
+
+      if (gameRunning && cam.isLocal && (cam.classKey === 'mage' || cam.classKey === 'ranger') && mouse.moved && !window.matchMedia('(pointer: coarse)').matches) {
+        const gPos = clampToArena(cam.aimWorldX, cam.aimWorldY);
+        const r = cam.classKey === 'mage' ? 125 : 135;
+        ctx.save(); ctx.setLineDash([6, 6]); ctx.strokeStyle = cam.classKey === 'mage' ? 'rgba(56,189,248,0.65)' : 'rgba(74,222,128,0.65)';
+        ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gPos.x, gPos.y, r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      }
+
+      if (md.portals) {
+        const lv = WorldState.players[localId]?.level || 1;
+        for (const pt of md.portals) {
+          const req = MAP_DEFS[pt.target]?.reqLevel || 1; const locked = lv < req;
+          ctx.strokeStyle = locked ? '#64748b' : pt.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(pt.x, pt.y, 56, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = 'rgba(15,23,42,0.62)'; ctx.beginPath(); ctx.arc(pt.x, pt.y, 50, 0, Math.PI * 2); ctx.fill();
+          if (!locked && WorldState.activePortalTarget === pt.target && WorldState.portalCharge > 0) {
+            ctx.strokeStyle = '#fde047'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(pt.x, pt.y, 56, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, WorldState.portalCharge)); ctx.stroke();
+          }
+          ctx.fillStyle = locked ? '#94a3b8' : '#f8fafc'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(locked ? `🔒 Lv.${req}` : pt.label, pt.x, pt.y + 4);
+        }
+      }
+
+      for (const sl of WorldState.slashes) { const ratio = Math.max(0, sl.life / sl.maxLife); ctx.save(); ctx.translate(sl.x, sl.y); ctx.rotate(sl.ang); ctx.globalAlpha = ratio * 0.9; ctx.strokeStyle = sl.color; ctx.lineWidth = 12 * ratio; ctx.beginPath(); ctx.arc(0, 0, sl.radius, -1.05, 1.05); ctx.stroke(); ctx.restore(); }
+      for (const z of WorldState.aoeZones) { ctx.beginPath(); ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2); if (z.delay > 0) { ctx.fillStyle = z.from === 'boss' ? 'rgba(239,68,68,0.18)' : 'rgba(96,165,250,0.18)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = z.color; ctx.stroke(); } else { ctx.fillStyle = z.color + (z.isDot ? '33' : '55'); ctx.fill(); if (z.isDot) { ctx.lineWidth = 2.5; ctx.strokeStyle = z.color; ctx.stroke(); } } }
+      for (const m of WorldState.mobs) { ctx.fillStyle = m.color; ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(m.x - 18, m.y - 26, 36, 4); ctx.fillStyle = '#fb7185'; ctx.fillRect(m.x - 18, m.y - 26, 36 * Math.max(0, m.hp / m.maxHp), 4); }
+      if (WorldState.boss && WorldState.boss.hp > 0) { const b = WorldState.boss; ctx.fillStyle = b.stunTimer > 0 ? '#64748b' : b.color; ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = b.phase === 2 ? '#fde047' : '#f87171'; ctx.lineWidth = 4; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(b.phase === 2 ? '狂暴 P2' : '首領', b.x, b.y + 5); }
+      for (const p of Object.values(WorldState.players)) { if (p.hp > 0) drawCharacter(p); }
+      for (const pr of WorldState.projectiles) { if (pr.trail) { for (let i = 0; i < pr.trail.length; i++) { const t = pr.trail[i]; ctx.globalAlpha = ((i + 1) / pr.trail.length) * 0.45; ctx.fillStyle = pr.color; ctx.beginPath(); ctx.arc(t.x, t.y, pr.radius * ((i + 1) / pr.trail.length), 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = 1; } ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2); ctx.fillStyle = pr.color; ctx.fill(); }
+      for (const pt of WorldState.particles) { ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife); ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 1;
+      for (const ft of WorldState.floatingTexts) { ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife); ctx.font = `bold ${ft.size}px sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = ft.color; ctx.fillText(ft.text, ft.x, ft.y); }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      drawMinimap();
+    }
+
+    refreshSavedLevelBadges();
+    function loop(now) { const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now; update(dt); render(); requestAnimationFrame(loop); }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
